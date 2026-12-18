@@ -147,14 +147,16 @@ section{margin:18px 0}
 <nav><button data-v="s" class="on">Schedule</button><button data-v="c">Vehicles</button><button data-v="l">Log</button></nav>
 <main id="app"></main></div>
 <script>
-var H=36e5,D=864e5,view='s',arm=null,open={},sound=false,ctx=null,beeped={},schedFilter='all',logQuery='',lang='en';
+var H=36e5,D=864e5,view='s',arm=null,open={},sound=false,ctx=null,beeped={},schedFilter='all',logQuery='',logCarFilter='all',lang='en';
 var SV={
   'Schedule':'Schema','Vehicles':'Fordon','Log':'Logg',
   'Sound off':'Ljud av','Sound on':'Ljud på',
-  '+1 heat':'+1 värmecykel','<div class="row" style="margin-top:4px"><button class="sm" data-a="addheat" data-c="'+c.id+'" data-p="'+y.id+'">'+tr('+1 heat')+'</button><button class="sm x" data-a="deltyre" data-c="'+c.id+'" data-p="'+y.id+'">'+tr('Retire set')+'</button></div>':'Arkivera set',
+  '+1 heat':'+1 värmecykel','Retire set':'Arkivera set',
   'Copy setup':'Kopiera setup','Clone':'Klona','Reset':'Nollställ',
   'Costs & Data':'Kostnader & Data','Cost per vehicle':'Kostnad per fordon','No vehicle costs yet.':'Inga fordonskostnader ännu.',
-  'Setup & session notes copied.':'Setup och passanteckningar kopierade.','+1 heat cycle logged.':'+1 värmecykel loggad.'
+  'Setup & session notes copied.':'Setup och passanteckningar kopierade.','+1 heat cycle logged.':'+1 värmecykel loggad.',
+  'Avg / heat':'Snitt / heat','Cost by category':'Kostnad per kategori',
+  'Brakes':'Bromsar','Tyres & wheels':'Däck & hjul','Drivetrain & engine':'Drivlina & motor','Fluids & filters':'Vätskor & filter','Other parts':'Övriga delar'
 };
 function tr(s){return (lang==='sv'&&Object.prototype.hasOwnProperty.call(SV,s))?SV[s]:s;}
 var TY=[['car','Racing car'],['kart','Go-kart'],['bike','Motorcycle'],['quad','ATV / quad'],['other','Other vehicle']];
@@ -225,7 +227,7 @@ function sessForm(c){return'<div class="panel" style="margin:0"><input id="st'+c
 function partForm(c){return'<div class="panel" style="margin:0"><select data-pre="'+c.id+'" aria-label="Example"><option value="">Start from an example</option>'+pre(c).map(function(p,i){return'<option value="'+i+'">'+p[0]+'</option>'}).join('')+'</select><input id="pn'+c.id+'" placeholder="Part name"><div class="g2"><label>Limit (km)<input id="pk'+c.id+'" type="number" min="0"></label><label>Limit (laps)<input id="pl'+c.id+'" type="number" min="0"></label><label>Limit (engine h)<input id="ph'+c.id+'" type="number" min="0" step="any"></label><label>Replace by date<input id="pd'+c.id+'" type="date"></label><label>Price<input id="pp'+c.id+'" type="number" min="0" step="any"></label><label>Already used (km)<input id="pu'+c.id+'" type="number" min="0"></label></div><div class="sub"><b>Example values only.</b> Check the limits with your supplier or manufacturer, and adjust them over time as you learn how the part wears.</div><div class="row"><button class="pri sm" data-a="addp" data-c="'+c.id+'">Add part</button><button class="sm" data-a="toggle" data-k="p'+c.id+'">Cancel</button></div></div>'}
 function fuelLine(c){var f=0,k=0;S.log.forEach(function(x){if(x.cid==c.id&&x.f&&x.k){f+=x.f;k+=x.k}});return k?'<div class="sub">Average fuel use: '+fmt(100*f/k)+' L/100 km</div>':''}
 function tyreForm(c){return'<div class="panel" style="margin:0"><input id="yn'+c.id+'" placeholder="Tyre set, e.g. Slicks set B"><label>Heat cycle limit<input id="yl'+c.id+'" type="number" min="1" value="6"></label><div class="row"><button class="pri sm" data-a="addtyre" data-c="'+c.id+'">Add tyre set</button><button class="sm" data-a="toggle" data-k="y'+c.id+'">Cancel</button></div></div>'}
-function tyreList(c){return(c.tyres||[]).map(function(y){var pc=100*y.heats/y.lim;return'<div class="pt '+(pc>=100?'u':pc>=80?'w':'')+'"><div class="row sp"><b>'+esc(y.name)+'</b><span class="due">'+y.heats+' / '+y.lim+'</span></div><div class="sub">Heat cycles · '+fmtDist(y.km)+' on this set</div>'+lights(pc)+'<button class="sm x" data-a="deltyre" data-c="'+c.id+'" data-p="'+y.id+'">Retire set</button></div>'}).join('')}
+function tyreList(c){return(c.tyres||[]).map(function(y){var pc=100*y.heats/y.lim;return'<div class="pt '+(pc>=100?'u':pc>=80?'w':'')+'"><div class="row sp"><b>'+esc(y.name)+'</b><span class="due">'+y.heats+' / '+y.lim+'</span></div><div class="sub">Heat cycles · '+(y.heats>0?' · '+tr('Avg / heat')+': '+fmtDist((y.km||0)/y.heats):'')+fmtDist(y.km)+' on this set</div>'+lights(pc)+'<button class="sm x" data-a="deltyre" data-c="'+c.id+'" data-p="'+y.id+'<div class="row" style="margin-top:4px"><button class="sm" data-a="addheat" data-c="'+c.id+'" data-p="'+y.id+'">'+tr('+1 heat')+'</button><button class="sm x" data-a="deltyre" data-c="'+c.id+'" data-p="'+y.id+'">'+tr('Retire set')+'</button></div>'}).join('')}
 function ready(c){var w=0;(c.parts||[]).forEach(function(p){w=Math.max(w,pst(c,p).pct)});(c.tyres||[]).forEach(function(y){w=Math.max(w,100*y.heats/y.lim)});return{v:Math.max(0,Math.round(100-w)),c:w>=100?'u':w>=80?'w':''}}
 function editCar(c){return'<div class="panel" style="margin:0"><select id="xct'+c.id+'" aria-label="Vehicle type">'+TY.map(function(t){return'<option value="'+t[0]+'"'+((c.type||'car')==t[0]?' selected':'')+'>'+t[1]+'</option>'}).join('')+'</select><input id="xcn'+c.id+'" value="'+esc(c.name)+'" aria-label="Vehicle name"><div class="g2"><label>Race number<input id="xcu'+c.id+'" value="'+esc(c.num||'')+'"></label><label>Distance (km)<input id="xck'+c.id+'" type="number" min="0" step="any" value="'+c.km+'"></label><label>Laps<input id="xcl'+c.id+'" type="number" min="0" value="'+c.laps+'"></label><label>Engine hours<input id="xch'+c.id+'" type="number" min="0" step="any" value="'+c.hrs+'"></label></div><div class="row"><button class="pri sm" data-a="savec" data-c="'+c.id+'">Save changes</button><button class="sm" data-a="editc" data-c="'+c.id+'">Cancel</button></div></div>'}
 function editPart(c,p){var L=p.lim||{};return'<div class="panel" style="margin:0 0 8px"><input id="xn'+p.id+'" value="'+esc(p.name)+'" aria-label="Part name"><div class="g2"><label>Limit (km)<input id="xk'+p.id+'" type="number" min="0" value="'+(L.km||'')+'"></label><label>Limit (laps)<input id="xl'+p.id+'" type="number" min="0" value="'+(L.laps||'')+'"></label><label>Limit (engine h)<input id="xh'+p.id+'" type="number" min="0" step="any" value="'+(L.hrs||'')+'"></label><label>Replace by date<input id="xd'+p.id+'" type="date" value="'+(p.by?iso(p.by):'')+'"></label><label>Price<input id="xp'+p.id+'" type="number" min="0" step="any" value="'+(p.price||'')+'"></label></div><div class="row"><button class="pri sm" data-a="savep" data-c="'+c.id+'" data-p="'+p.id+'">Save changes</button><button class="sm" data-a="toggle" data-k="x'+p.id+'">Cancel</button></div></div>'}
@@ -235,8 +237,41 @@ return h+tyreList(c)+(parts.length?parts.map(function(p){return partRow(c,p)}).j
 var NOTE='<div class="panel note"><b>Part limits are examples</b><span class="sub">The example values for parts are only starting points. Always check with your supplier or manufacturer, and adjust the limits over time as you see how each part wears.</span></div>';
 function cars(){var h=open.car?'<div class="panel"><select id="ct" aria-label="Vehicle type">'+TY.map(function(t){return'<option value="'+t[0]+'">'+t[1]+'</option>'}).join('')+'</select><input id="cn" placeholder="Vehicle name, e.g. GT4 Sprint or Kart 7"><div class="g2"><label>Race number<input id="cu"></label><label>Distance so far (km)<input id="ck" type="number" min="0"></label><label>Laps so far<input id="cl" type="number" min="0"></label><label>Engine hours so far<input id="ch" type="number" min="0" step="any"></label></div><div class="row"><button class="pri" data-a="addcar">Add vehicle</button><button data-a="toggle" data-k="car">Cancel</button></div></div>':'<button class="pri" data-a="toggle" data-k="car" style="margin-bottom:14px">Add vehicle</button>';
 return NOTE+h+(S.cars.length?S.cars.map(carCard).join(''):'<div class="empty">No vehicles yet.</div>')}
-function logTab(){var q=logQuery.trim().toLowerCase(),L=S.log.slice().reverse().filter(function(x){if(!q)return true;var cn=car(x.cid)?car(x.cid).name:'';return (x.txt||'').toLowerCase().indexOf(q)>=0||(x.note||'').toLowerCase().indexOf(q)>=0||cn.toLowerCase().indexOf(q)>=0}),tc=0,mc=0,mo=new Date();mo.setDate(1);mo.setHours(0,0,0,0);S.log.forEach(function(x){tc+=(Number(x.cost)||0);if(x.t>=mo.getTime())mc+=(Number(x.cost)||0)});
-var byCar={};S.log.forEach(function(x){var co=Number(x.cost)||0;if(co){byCar[x.cid]=(byCar[x.cid]||0)+co}});var cKeys=Object.keys(byCar);var carCostHtml='<div class="sub"><b>'+tr('Cost per vehicle')+':</b> '+(cKeys.length?cKeys.map(function(k){var cc=car(k);return (cc?cname(cc):'#?')+': '+money(byCar[k])}).join(' · '):tr('No vehicle costs yet.'))+'</div>';return'<div class="panel"><h2>'+tr('Costs &amp; Data')+'</h2><div class="sub">This month '+money(mc)+' · All time '+money(tc)+'</div>'+carCostHtml+'<div class="row wr"><button class="sm" data-a="backup">Backup JSON</button><button class="sm pri" data-a="exportcsv">Export CSV</button><button class="sm x" data-a="clear">Clear all data</button></div><label>Restore from a backup file<input type="file" accept=".json,application/json" id="rst"></label></div><div class="panel"><h2>History</h2><input id="logSearch" class="search-bar" placeholder="Search log, vehicle or notes..." value="'+esc(logQuery)+'">'+(L.length?L.map(function(x){return'<div class="hist"><span>'+esc(x.txt)+(x.note?'<br><span class="sub">'+esc(x.note)+'</span>':'')+'<br><span class="sub">'+cname(car(x.cid))+' · '+new Date(x.t).toLocaleString()+'</span></span><span>'+(x.cost?money(x.cost):'')+'</span></div>'}).join(''):'<div class="empty">'+(q?'No log entries match your search.':'Nothing logged yet. Sessions, replaced parts and finished tasks show up here.')+'</div>')+'</div>'}
+function partCat(txt){
+  var s=(txt||'').toLowerCase();
+  if(/brake|pad|disc|rotor|caliper|fluid/.test(s))return 'Brakes';
+  if(/tyre|tire|slick|wheel|rim|heat/.test(s))return 'Tyres & wheels';
+  if(/chain|sprocket|belt|clutch|gear|piston|engine|rebuild|bearing|axle|fork/.test(s))return 'Drivetrain & engine';
+  if(/oil|filter|coolant|fuel|spark|plug/.test(s))return 'Fluids & filters';
+  return 'Other parts';
+}
+function logTab(){
+  var q=logQuery.trim().toLowerCase(),cf=logCarFilter;
+  var baseLog=S.log.filter(function(x){return cf==='all'||x.cid==cf});
+  var L=baseLog.slice().reverse().filter(function(x){
+    if(!q)return true;
+    var cn=car(x.cid)?car(x.cid).name:'';
+    return (x.txt||'').toLowerCase().indexOf(q)>=0||(x.note||'').toLowerCase().indexOf(q)>=0||cn.toLowerCase().indexOf(q)>=0;
+  });
+  var tc=0,mc=0,mo=new Date();mo.setDate(1);mo.setHours(0,0,0,0);
+  var byCar={},byCat={};
+  baseLog.forEach(function(x){
+    var co=Number(x.cost)||0;
+    tc+=co;
+    if(x.t>=mo.getTime())mc+=co;
+    if(co){
+      byCar[x.cid]=(byCar[x.cid]||0)+co;
+      var cat=partCat(x.txt);
+      byCat[cat]=(byCat[cat]||0)+co;
+    }
+  });
+  var cKeys=Object.keys(byCar);
+  var carCostHtml='<div class="sub"><b>'+tr('Cost per vehicle')+':</b> '+(cKeys.length?cKeys.map(function(k){var cc=car(k);return (cc?cname(cc):'#?')+': '+money(byCar[k])}).join(' · '):tr('No vehicle costs yet.'))+'</div>';
+  var catKeys=Object.keys(byCat);
+  var catCostHtml='<div class="sub"><b>'+tr('Cost by category')+':</b> '+(catKeys.length?catKeys.map(function(k){return tr(k)+': '+money(byCat[k])}).join(' · '):tr('No vehicle costs yet.'))+'</div>';
+  var lSel='<select id="logCarSel" style="width:auto;padding:4px 8px;font-size:13px" aria-label="Filter log by vehicle"><option value="all">'+tr('All vehicles')+'</option>'+S.cars.map(function(c){return'<option value="'+c.id+'"'+(cf==c.id?' selected':'')+'>'+cname(c)+'</option>'}).join('')+'</select>';
+  return'<div class="panel"><div class="row sp wr"><h2>'+tr('Costs &amp; Data')+'</h2>'+lSel+'</div><div class="sub">This month '+money(mc)+' · All time '+money(tc)+'</div>'+carCostHtml+catCostHtml+'<div class="row wr"><button class="sm" data-a="backup">Backup JSON</button><button class="sm pri" data-a="exportcsv">Export CSV</button><button class="sm x" data-a="clear">Clear all data</button></div><label>Restore from a backup file<input type="file" accept=".json,application/json" id="rst"></label></div><div class="panel"><h2>History</h2><input id="logSearch" class="search-bar" placeholder="Search log, vehicle or notes..." value="'+esc(logQuery)+'">'+(L.length?L.map(function(x){return'<div class="hist"><span>'+esc(x.txt)+(x.note?'<br><span class="sub">'+esc(x.note)+'</span>':'')+'<br><span class="sub">'+cname(car(x.cid))+' · '+new Date(x.t).toLocaleString()+'</span></span><span>'+(x.cost?money(x.cost):'')+'</span></div>'}).join(''):'<div class="empty">'+(q?'No log entries match your search.':'Nothing logged yet. Sessions, replaced parts and finished tasks show up here.')+'</div>')+'</div>';
+}
 function render(){var app=document.getElementById('app');if(!app)return;app.innerHTML=view=='s'?sched():view=='c'?cars():logTab();document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('on',b.dataset.v==view);b.textContent=tr(b.dataset.v=='s'?'Schedule':b.dataset.v=='c'?'Vehicles':'Log')});
 var sb=document.getElementById('snd');if(sb)sb.textContent=tr(sound?'Sound on':'Sound off');
 var lb=document.getElementById('langBtn');if(lb)lb.textContent=lang=='en'?'EN / SV':'SV / EN';var cs=document.getElementById('curSel'),ds=document.getElementById('distSel');if(cs)cs.value=S.prefs.cur||'USD';if(ds)ds.value=S.prefs.dist||'km'}
@@ -278,6 +313,7 @@ document.addEventListener('change',function(e){var t=e.target;
 if(t.id=='curSel'){S.prefs.cur=t.value;save();render();return}
 if(t.id=='distSel'){S.prefs.dist=t.value;save();render();return}
 if(t.id=='schedFilterSel'){schedFilter=t.value;render();return}
+if(t.id=='logCarSel'){logCarFilter=t.value;render();return}
 if(t.dataset.pre){var c=t.dataset.pre,pr=pre(car(c))[t.value];if(!pr)return;document.getElementById('pn'+c).value=pr[0];document.getElementById('pk'+c).value=pr[1].km||'';document.getElementById('pl'+c).value=pr[1].laps||'';document.getElementById('ph'+c).value=pr[1].hrs||'';document.getElementById('pd'+c).value=pr[1].days?iso(Date.now()+pr[1].days*D):''}
 if(t.dataset.sn){var sc=car(t.dataset.sn);if(sc){sc.setup=t.value;save()}}
 if(t.id=='rst'&&t.files[0]){var fr=new FileReader();fr.onload=function(){try{var o=JSON.parse(String(fr.result));if(!o||!Array.isArray(o.cars))throw 0;S=o;fix();save();render();msg('Backup restored.')}catch(x){msg('That file is not a Wearline backup.')}};fr.readAsText(t.files[0])}});
